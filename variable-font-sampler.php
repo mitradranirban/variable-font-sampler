@@ -5,10 +5,10 @@
  * Description: A WordPress plugin for showcasing variable fonts with interactive controls.
  * Version: 1.1.0
  * Author: Dr Anirban Mitra
- * Author URI: https://fonts.atipra.in
+ * Author URI: https://fontsampler.atipra.in
  * License: GPL v3 or later
  * Text Domain: variable-font-sampler
- * Updated: 2025-07-11 09:00:00
+ * Updated: 2026-12-18 12:35:00
  */
 
 // Prevent direct access
@@ -66,7 +66,7 @@ class Varifosa_Sampler {
             // Add .htaccess to block direct access if running on Apache
             $htaccess = $font_dir . '.htaccess';
             if (!file_exists($htaccess)) {
-                file_put_contents($htaccess, "Deny from all\n");
+                $this->varifosa_write_file($htaccess, "Deny from all\n");
             }
         }
     }
@@ -131,9 +131,67 @@ class Varifosa_Sampler {
      * Enqueue admin scripts/styles
      */
     public function varifosa_admin_enqueue($hook) {
-        if ($hook === 'toplevel_page_varifosa-font-sampler') {
+        if ($hook === 'toplevel_page_varifosa-font-sampler' && file_exists($this->plugin_path . 'admin.css')) {
             wp_enqueue_style('varifosa-admin', $this->plugin_url . 'admin.css', array(), self::VERSION);
         }
+    }
+
+    /**
+     * Initialize WP_Filesystem.
+     *
+     * @return bool True when WP_Filesystem is ready.
+     */
+    private function varifosa_init_filesystem() {
+        global $wp_filesystem;
+        if (!empty($wp_filesystem)) {
+            return true;
+        }
+        if (!function_exists('WP_Filesystem')) {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+        }
+        return (bool) WP_Filesystem() && !empty($wp_filesystem);
+    }
+
+    /**
+     * Write contents to a file using WP_Filesystem.
+     *
+     * @param string $path     Destination file path.
+     * @param string $contents File contents.
+     * @return bool True on success, false on failure.
+     */
+    private function varifosa_write_file($path, $contents) {
+        if (!$this->varifosa_init_filesystem()) {
+            return false;
+        }
+        global $wp_filesystem;
+        $mode = defined('FS_CHMOD_FILE') ? FS_CHMOD_FILE : 0644;
+        return (bool) $wp_filesystem->put_contents($path, $contents, $mode);
+    }
+
+    /**
+     * Override WordPress upload directory to store uploaded fonts in the obfuscated directory.
+     *
+     * @param array $uploads Upload directory data.
+     * @return array Modified upload directory data.
+     */
+    public function varifosa_custom_upload_dir($uploads) {
+        $subdir = '/' . $this->obfuscated_dir;
+        $uploads['path']   = untrailingslashit($this->plugin_upload_dir) . $subdir;
+        $uploads['url']    = untrailingslashit($this->plugin_upload_url) . $subdir;
+        $uploads['subdir'] = $subdir;
+        return $uploads;
+    }
+
+    /**
+     * Generate an obfuscated filename preserving the font extension.
+     *
+     * @param string $dir  Target directory.
+     * @param string $name Base filename.
+     * @param string $ext  File extension with leading dot.
+     * @return string Obfuscated filename.
+     */
+    public function varifosa_obfuscated_filename($dir, $name, $ext) {
+        return md5(uniqid('', true) . $name . wp_rand() . time()) . strtolower($ext);
     }
 
     /**
@@ -141,21 +199,34 @@ class Varifosa_Sampler {
      */
     public function varifosa_admin_page() {
         if (!current_user_can('manage_options')) {
-            wp_die(__('You do not have permission to access this page.'));
+            wp_die(esc_html__('You do not have permission to access this page.', 'variable-font-sampler'));
         }
-        $msg = '';
-        if (!empty($_GET['uploaded'])) {
-            $msg = esc_html__('Font uploaded successfully!', 'variable-font-sampler');
-        } elseif (!empty($_GET['error'])) {
-            $msg = esc_html__('Error uploading font.', 'variable-font-sampler');
+
+        $delete_notice = $this->varifosa_handle_font_delete();
+
+        $msg         = '';
+        $notice_type = 'success';
+        if (
+            isset($_GET['_wpnonce']) &&
+            wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce'])), 'varifosa_upload_notice')
+        ) {
+            if (!empty($_GET['uploaded'])) {
+                $msg = __('Font uploaded successfully!', 'variable-font-sampler');
+            } elseif (!empty($_GET['error'])) {
+                $msg         = __('Error uploading font.', 'variable-font-sampler');
+                $notice_type = 'error';
+            }
         }
 
         $font_files = $this->varifosa_list_fonts();
         ?>
         <div class="wrap">
             <h1><?php esc_html_e('Variable Font Sampler - Upload Fonts', 'variable-font-sampler'); ?></h1>
-            <?php if ($msg): ?>
-                <div class="notice notice-success"><p><?php echo $msg; ?></p></div>
+            <?php if ($msg) : ?>
+                <div class="notice notice-<?php echo esc_attr($notice_type); ?>"><p><?php echo esc_html($msg); ?></p></div>
+            <?php endif; ?>
+            <?php if ($delete_notice) : ?>
+                <div class="notice notice-<?php echo esc_attr($delete_notice['type']); ?>"><p><?php echo esc_html($delete_notice['message']); ?></p></div>
             <?php endif; ?>
 
             <form method="post" enctype="multipart/form-data" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
@@ -182,21 +253,30 @@ class Varifosa_Sampler {
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($font_files as $file): ?>
+                    <?php foreach ($font_files as $file) : ?>
+                        <?php
+                        $delete_url = add_query_arg(
+                            array(
+                                'delete_font' => $file['hash'],
+                                '_wpnonce'    => wp_create_nonce('varifosa_delete_font'),
+                            ),
+                            menu_page_url('varifosa-font-sampler', false)
+                        );
+                        ?>
                         <tr>
                             <td><?php echo esc_html($file['name']); ?></td>
                             <td>
                                 <input type="text" readonly value="<?php echo esc_url($file['url']); ?>" style="width:100%">
                             </td>
                             <td>
-                                <a href="<?php echo esc_url(add_query_arg(['delete_font' => $file['hash'], '_wpnonce' => wp_create_nonce('varifosa_delete_font_' . $file['hash'])], menu_page_url('varifosa-font-sampler', false))); ?>"
-                                   onclick="return confirm('<?php esc_js_e('Are you sure you want to delete this font?', 'variable-font-sampler'); ?>')">
+                                <a href="<?php echo esc_url($delete_url); ?>"
+                                   onclick="<?php echo esc_attr("return confirm('" . esc_js(__('Are you sure you want to delete this font?', 'variable-font-sampler')) . "');"); ?>">
                                    <?php esc_html_e('Delete', 'variable-font-sampler'); ?>
                                 </a>
                             </td>
                         </tr>
                     <?php endforeach; ?>
-                    <?php if (empty($font_files)): ?>
+                    <?php if (empty($font_files)) : ?>
                         <tr><td colspan="3"><?php esc_html_e('No fonts uploaded yet.', 'variable-font-sampler'); ?></td></tr>
                     <?php endif; ?>
                 </tbody>
@@ -204,8 +284,6 @@ class Varifosa_Sampler {
             <p><?php esc_html_e('Copy the above Obfuscated URL and use it as the "font" attribute in the [font_sampler] shortcode.', 'variable-font-sampler'); ?></p>
         </div>
         <?php
-        // Handle font deletion here (since we need to show the message on the admin page)
-        $this->varifosa_handle_font_delete();
     }
 
     /**
@@ -213,38 +291,70 @@ class Varifosa_Sampler {
      */
     public function varifosa_handle_upload() {
         if (!current_user_can('manage_options')) {
-            wp_die(__('You do not have permission to upload.', 'variable-font-sampler'));
+            wp_die(esc_html__('You do not have permission to upload.', 'variable-font-sampler'));
         }
         check_admin_referer('varifosa_upload_font', 'varifosa_nonce');
-        $redirect = admin_url('admin.php?page=varifosa-font-sampler');
-        if (!isset($_FILES['fontfile']) || $_FILES['fontfile']['error'] !== UPLOAD_ERR_OK) {
-            wp_redirect(add_query_arg('error', 1, $redirect));
+
+        $redirect = add_query_arg(
+            '_wpnonce',
+            wp_create_nonce('varifosa_upload_notice'),
+            admin_url('admin.php?page=varifosa-font-sampler')
+        );
+
+        if (
+            !isset($_FILES['fontfile']['error'], $_FILES['fontfile']['name'], $_FILES['fontfile']['tmp_name']) ||
+            UPLOAD_ERR_OK !== (int) $_FILES['fontfile']['error']
+        ) {
+            wp_safe_redirect(add_query_arg('error', 1, $redirect));
             exit;
         }
 
-        $file = $_FILES['fontfile'];
+        $original_name = sanitize_file_name(wp_unslash($_FILES['fontfile']['name']));
         $allowed_types = array(
             'ttf'   => 'font/ttf',
             'otf'   => 'font/otf',
             'woff'  => 'font/woff',
-            'woff2' => 'font/woff2'
+            'woff2' => 'font/woff2',
         );
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        $ext = strtolower(pathinfo($original_name, PATHINFO_EXTENSION));
         if (!array_key_exists($ext, $allowed_types)) {
-            wp_redirect(add_query_arg('error', 1, $redirect));
+            wp_safe_redirect(add_query_arg('error', 1, $redirect));
             exit;
         }
 
-        $font_dir = $this->plugin_upload_dir . $this->obfuscated_dir . '/';
-        $obfuscated_name = md5(uniqid('', true) . $file['name'] . time()) . '.' . $ext;
+        if (!function_exists('wp_handle_upload')) {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+        }
 
-        // Move the font file
-        if (move_uploaded_file($file['tmp_name'], $font_dir . $obfuscated_name)) {
-            // Set restrictive permissions
-            @chmod($font_dir . $obfuscated_name, 0640);
-            wp_redirect(add_query_arg('uploaded', 1, $redirect));
+        $uploaded_file = array(
+            'name'     => $original_name,
+            'type'     => isset($_FILES['fontfile']['type']) ? sanitize_mime_type(wp_unslash($_FILES['fontfile']['type'])) : '',
+            'tmp_name' => sanitize_text_field($_FILES['fontfile']['tmp_name']),
+            'error'    => absint($_FILES['fontfile']['error']),
+            'size'     => isset($_FILES['fontfile']['size']) ? absint($_FILES['fontfile']['size']) : 0,
+        );
+
+        $this->ensure_obfuscated_fonts_dir();
+
+        $upload_overrides = array(
+            'test_form'                => false,
+            'test_type'                => false,
+            'mimes'                    => $allowed_types,
+            'unique_filename_callback' => array($this, 'varifosa_obfuscated_filename'),
+        );
+
+        add_filter('upload_dir', array($this, 'varifosa_custom_upload_dir'));
+        $movefile = wp_handle_upload($uploaded_file, $upload_overrides);
+        remove_filter('upload_dir', array($this, 'varifosa_custom_upload_dir'));
+
+        if ($movefile && !isset($movefile['error'])) {
+            if ($this->varifosa_init_filesystem()) {
+                global $wp_filesystem;
+                $wp_filesystem->chmod($movefile['file'], 0640);
+            }
+            wp_safe_redirect(add_query_arg('uploaded', 1, $redirect));
         } else {
-            wp_redirect(add_query_arg('error', 1, $redirect));
+            wp_safe_redirect(add_query_arg('error', 1, $redirect));
         }
         exit;
     }
@@ -258,14 +368,19 @@ class Varifosa_Sampler {
         $files = array();
         if (file_exists($font_dir)) {
             $list = glob($font_dir . '*.{ttf,otf,woff,woff2}', GLOB_BRACE);
-            foreach ($list as $file) {
-                $filename = basename($file);
-                $hash = pathinfo($filename, PATHINFO_FILENAME);
-                $files[] = array(
-                    'name' => $filename,
-                    'hash' => $hash,
-                    'url'  => $url_base . $hash
-                );
+            if (is_array($list)) {
+                foreach ($list as $file) {
+                    $filename = basename($file);
+                    $hash     = pathinfo($filename, PATHINFO_FILENAME);
+                    $ext      = pathinfo($filename, PATHINFO_EXTENSION);
+
+                    $files[] = array(
+                        'name' => $filename,
+                        'hash' => $hash,
+                        'ext'  => $ext,
+                        'url'  => $url_base . $hash . '.' . $ext,
+                    );
+                }
             }
         }
         return $files;
@@ -273,73 +388,106 @@ class Varifosa_Sampler {
 
     /**
      * Font deletion handler (on admin page load)
+     *
+     * @return array|null Notice array with 'type' and 'message', or null when no deletion requested.
      */
     private function varifosa_handle_font_delete() {
         if (!isset($_GET['delete_font']) || !current_user_can('manage_options')) {
-            return;
+            return null;
         }
-        $hash = preg_replace('/[^a-f0-9]/', '', $_GET['delete_font']);
-        $nonce = $_GET['_wpnonce'] ?? '';
-        if (!wp_verify_nonce($nonce, 'varifosa_delete_font_' . $hash)) {
-            echo '<div class="notice notice-error"><p>' . esc_html__('Invalid nonce for font deletion.', 'variable-font-sampler') . '</p></div>';
-            return;
+
+        $nonce = isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
+        if (!wp_verify_nonce($nonce, 'varifosa_delete_font')) {
+            return array(
+                'type'    => 'error',
+                'message' => __('Invalid nonce for font deletion.', 'variable-font-sampler'),
+            );
         }
+
+        $hash = sanitize_key(wp_unslash($_GET['delete_font']));
+        $hash = preg_replace('/[^a-f0-9]/', '', $hash);
+        if (empty($hash)) {
+            return array(
+                'type'    => 'error',
+                'message' => __('Invalid font identifier.', 'variable-font-sampler'),
+            );
+        }
+
         $font_dir = $this->plugin_upload_dir . $this->obfuscated_dir . '/';
-        $success = false;
-        foreach (['ttf', 'otf', 'woff', 'woff2'] as $ext) {
+        $success  = false;
+        foreach (array('ttf', 'otf', 'woff', 'woff2') as $ext) {
             $font_file = $font_dir . $hash . '.' . $ext;
             if (file_exists($font_file)) {
-                $success = @unlink($font_file);
+                wp_delete_file($font_file);
+                if (!file_exists($font_file)) {
+                    $success = true;
+                }
             }
         }
+
         if ($success) {
-            echo '<div class="notice notice-success"><p>' . esc_html__('Font deleted successfully.', 'variable-font-sampler') . '</p></div>';
-        } else {
-            echo '<div class="notice notice-error"><p>' . esc_html__('Failed to delete font file.', 'variable-font-sampler') . '</p></div>';
+            return array(
+                'type'    => 'success',
+                'message' => __('Font deleted successfully.', 'variable-font-sampler'),
+            );
         }
+
+        return array(
+            'type'    => 'error',
+            'message' => __('Failed to delete font file.', 'variable-font-sampler'),
+        );
     }
 
     /**
-     * Register rewrite rule to serve fonts with obfuscated URL
+     * Register rewrite rule to serve fonts with obfuscated URL including extension
      */
     public function varifosa_register_font_rewrite() {
         add_rewrite_rule(
-            '^varifosa-font/([a-f0-9]+)$',
-            'index.php?varifosa_font=$matches[1]',
+            '^varifosa-font/([a-f0-9]+)\.(ttf|otf|woff|woff2)$', // Match hash and allowed extensions
+            'index.php?varifosa_font=$matches[1]&varifosa_font_ext=$matches[2]', // Pass hash and extension
             'top'
         );
         add_rewrite_tag('%varifosa_font%', '([a-f0-9]+)');
+        add_rewrite_tag('%varifosa_font_ext%', '(ttf|otf|woff|woff2)'); // New tag for extension
     }
 
     /**
-     * Serve font file if obfuscated URL is hit (with permission check)
+     * Serve font file if obfuscated URL is hit
      */
     public function varifosa_font_serve() {
-        $font_hash = get_query_var('varifosa_font');
-        if (!$font_hash) {
+        $font_hash = preg_replace('/[^a-f0-9]/', '', (string) get_query_var('varifosa_font'));
+        $font_ext  = strtolower((string) get_query_var('varifosa_font_ext'));
+
+        if (empty($font_hash) || !in_array($font_ext, array('ttf', 'otf', 'woff', 'woff2'), true)) {
             return;
         }
 
-        // Only allow logged-in users to access font files (further restrict with capabilities if needed)
-        if (!is_user_logged_in()) {
-            status_header(403);
-            exit('Forbidden');
+        $font_dir  = $this->plugin_upload_dir . $this->obfuscated_dir . '/';
+        $font_file = $font_dir . $font_hash . '.' . $font_ext;
+
+        if (!$this->varifosa_init_filesystem()) {
+            status_header(500);
+            esc_html_e('Filesystem unavailable.', 'variable-font-sampler');
+            exit;
         }
 
-        $font_dir = $this->plugin_upload_dir . $this->obfuscated_dir . '/';
-        foreach (['ttf', 'otf', 'woff', 'woff2'] as $ext) {
-            $font_file = $font_dir . $font_hash . '.' . $ext;
-            if (file_exists($font_file)) {
-                $mime = $this->varifosa_get_mime_type($ext);
+        global $wp_filesystem;
+        if ($wp_filesystem->exists($font_file)) {
+            $contents = $wp_filesystem->get_contents($font_file);
+            if (false !== $contents) {
+                $mime = $this->varifosa_get_mime_type($font_ext);
                 header('Content-Type: ' . $mime);
-                header('Content-Disposition: inline; filename="font.' . $ext . '"');
-                header('Content-Length: ' . filesize($font_file));
-                @readfile($font_file);
+                header('Content-Disposition: inline; filename="font.' . $font_ext . '"');
+                header('Content-Length: ' . strlen($contents));
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Raw binary font file output.
+                echo $contents;
                 exit;
             }
         }
+
         status_header(404);
-        exit('Font not found');
+        esc_html_e('Font not found.', 'variable-font-sampler');
+        exit;
     }
 
     private function varifosa_get_mime_type($ext) {
@@ -516,7 +664,7 @@ class Varifosa_Sampler {
     }
 }';
         
-        file_put_contents($plugin_upload_dir . 'font-sampler.css', $css_content);
+        $this->varifosa_write_file($plugin_upload_dir . 'font-sampler.css', $css_content);
     }
     
     private function varifosa_create_js_file() {
@@ -641,7 +789,7 @@ jQuery(document).ready(function($) {
     }
 });';
         
-        file_put_contents($plugin_upload_dir . 'font-sampler.js', $js_content);
+        $this->varifosa_write_file($plugin_upload_dir . 'font-sampler.js', $js_content);
     }
     
     public function varifosa_activate() {
@@ -674,4 +822,3 @@ jQuery(document).ready(function($) {
 
 // Initialize the plugin
 new Varifosa_Sampler();
-?>
