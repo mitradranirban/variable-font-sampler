@@ -3,12 +3,12 @@
  * Plugin Name: Variable Font Sampler
  * Plugin URI: https://github.com/mitradranirban/variable-font-sampler/blob/main/variable-font-sampler.php
  * Description: A WordPress plugin for showcasing variable fonts with interactive controls.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Author: Dr Anirban Mitra
  * Author URI: https://fontsampler.atipra.in
  * License: GPL v3 or later
  * Text Domain: variable-font-sampler
- * Updated: 2026-12-18 12:35:00
+ * Updated: 2026-12-18 14:01:00
  */
 
 // Prevent direct access
@@ -25,7 +25,7 @@ class Varifosa_Sampler {
     private $obfuscated_dir = 'fonts'; // Name of the subdir in uploads for fonts
 
     // Plugin version constant for cache busting
-    const VERSION = '1.1.0';
+    const VERSION = '1.1.1';
     
     public function __construct() {
         $this->plugin_url = plugin_dir_url(__FILE__);

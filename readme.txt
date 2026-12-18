@@ -4,7 +4,7 @@ Tags: fonts, font preview, variable font, font foundry. fontsampler
 Requires at least: 5.7
 Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv3 or later 
 License URI: https://www.gnu.org/licenses/gpl-3.0.en.html
 
@@ -72,10 +72,12 @@ Visit the <a href="https://github.com/mitradranirban/variable-font-sampler">plug
 - Activate the plugin 
 
 == Changelog ==
+= 1.1.1 (18 December 2026) =
+* Added `[varifosa_font_sampler]` prefixed shortcode (retaining `[font_sampler]` for backward compatibility)
+* Updated plugin documentation and admin shortcode hint to use `[varifosa_font_sampler]`
 = 1.1.0 (18 December 2026) =
 * Added admin panel to upload fonts
 * Added obfuscation of font source URLs to prevent direct download
-* Added `[varifosa_font_sampler]` prefixed shortcode (retaining `[font_sampler]` for backward compatibility)
 * Fixed WordPress Plugin Check security, escaping, i18n, and filesystem compliance issues
 * Updated Tested up to 7.2
 = 1.0.4 (03 July 2025)=
