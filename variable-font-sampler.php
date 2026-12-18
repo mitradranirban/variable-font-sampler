@@ -44,6 +44,7 @@ class Varifosa_Sampler {
 
         add_action('init', array($this, 'varifosa_init'));
         add_action('wp_enqueue_scripts', array($this, 'varifosa_enqueue_scripts'));
+        add_shortcode('varifosa_font_sampler', array($this, 'varifosa_font_sampler_shortcode'));
         add_shortcode('font_sampler', array($this, 'varifosa_font_sampler_shortcode'));
         
         register_activation_hook(__FILE__, array($this, 'varifosa_activate'));
@@ -281,7 +282,7 @@ class Varifosa_Sampler {
                     <?php endif; ?>
                 </tbody>
             </table>
-            <p><?php esc_html_e('Copy the above Obfuscated URL and use it as the "font" attribute in the [font_sampler] shortcode.', 'variable-font-sampler'); ?></p>
+            <p><?php esc_html_e('Copy the above Obfuscated URL and use it as the "font" attribute in the [varifosa_font_sampler] shortcode.', 'variable-font-sampler'); ?></p>
         </div>
         <?php
     }

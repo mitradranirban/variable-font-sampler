@@ -8,7 +8,7 @@
 
 ## Key Features:
 
-1.  **Shortcode Support**: Use `[font_sampler]` with customizable parameters
+1.  **Shortcode Support**: Use `[varifosa_font_sampler]` with customizable parameters
     
 2.  **Interactive Controls**: Sliders for font size, weight, width, and text input
     
@@ -22,13 +22,13 @@
 ### Basic Shortcode:
 
 ```
-[font_sampler font="https://example.com/font.woff2"]
+[varifosa_font_sampler font="https://example.com/font.woff2"]
 ```
 
 ### Advanced Shortcode:
 
 ```
-[font_sampler font="https://example.com/font.woff2" text="Custom sample text" size="48" controls="true"]
+[varifosa_font_sampler font="https://example.com/font.woff2" text="Custom sample text" size="48" controls="true"]
 ```
 
 ## Installation Instructions:

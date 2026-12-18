@@ -20,7 +20,7 @@ Visit the <a href="https://github.com/mitradranirban/variable-font-sampler">plug
 
 == Key Features ==
 
-1.  <b>Shortcode Support</b>: Use `[font_sampler]` with customizable parameters
+1.  <b>Shortcode Support</b>: Use `[varifosa_font_sampler]` with customizable parameters
     
 2.  <b>Interactive Controls</b>: Sliders for font size, weight, width, and text input
     
@@ -35,12 +35,12 @@ Visit the <a href="https://github.com/mitradranirban/variable-font-sampler">plug
 
 = Basic Shortcode: =
 
-`[font_sampler font="https://example.com/font.woff2"]`
+`[varifosa_font_sampler font="https://example.com/font.woff2"]`
 
 = Advanced Shortcode: =
 
 ```
-[font_sampler font="https://example.com/font.woff2" text="Custom sample text" size="48" controls="true"]
+[varifosa_font_sampler font="https://example.com/font.woff2" text="Custom sample text" size="48" controls="true"]
 ``` 
 
 
@@ -75,6 +75,7 @@ Visit the <a href="https://github.com/mitradranirban/variable-font-sampler">plug
 = 1.1.0 (18 December 2026) =
 * Added admin panel to upload fonts
 * Added obfuscation of font source URLs to prevent direct download
+* Added `[varifosa_font_sampler]` prefixed shortcode (retaining `[font_sampler]` for backward compatibility)
 * Fixed WordPress Plugin Check security, escaping, i18n, and filesystem compliance issues
 * Updated Tested up to 7.2
 = 1.0.4 (03 July 2025)=
